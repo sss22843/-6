@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <title>Поиск стран</title>
+</head>
+<body>
+  <input type="text" id="countryInput" placeholder="Введите название страны (на английском)">
+  <button id="searchBtn">Найти</button>
+  <div id="result"></div>
+
+  <script>
+    const input = document.getElementById('countryInput');
+    const btn = document.getElementById('searchBtn');
+    const resultDiv = document.getElementById('result');
+
+    // Функция создания промиса-таймаута
+    function createTimeout(ms) {
+      return new Promise((_, reject) => {
+        setTimeout(() => {
+          reject(new Error('TIMEOUT'));
+        }, ms);
+      });
+    }
+
+    // Функция поиска страны
+    async function searchCountry(query) {
+      const url = `https://restcountries.com/v3.1/name/${encodeURIComponent(query)}`;
+      
+      // Создаём промис запроса
+      const fetchPromise = fetch(url).then(response => {
+        if (!response.ok) {
+          throw new Error(`HTTP ${response.status}`);
+        }
+        return response.json();
+      });
+
+      // Соревнуем запрос с таймаутом 5 секунд
+      const data = await Promise.race([
+        fetchPromise,
+        createTimeout(5000)
+      ]);
+
+      return data;
+    }
+
+    btn.addEventListener('click', async () => {
+      const query = input.value.trim();
+      if (!query) {
+        resultDiv.textContent = 'Введите название страны.';
+        return;
+      }
+
+      resultDiv.textContent = 'Поиск...';
+
+      try {
+        const countries = await searchCountry(query);
+        
+        // restcountries.com/v3.1 возвращает массив
+        if (!Array.isArray(countries) || countries.length === 0) {
+          resultDiv.textContent = 'Страны не найдены.';
+          return;
+        }
+
+        // Выводим первую страну (или список)
+        const country = countries[0];
+        const name = country.name?.common || 'Неизвестно';
+        const capital = country.capital?.join(', ') || 'Нет данных';
+        const region = country.region || 'Неизвестно';
+        
+        resultDiv.innerHTML = `
+          <p><strong>Страна:</strong> ${name}</p>
+          <p><strong>Столица:</strong> ${capital}</p>
+          <p><strong>Регион:</strong> ${region}</p>
+        `;
+      } catch (error) {
+        if (error.message === 'TIMEOUT') {
+          resultDiv.textContent = 'Превышено время ожидания (5 секунд). Проверьте соединение и попробуйте снова.';
+        } else if (error.message.startsWith('HTTP')) {
+          resultDiv.textContent = `Ошибка сервера: ${error.message}. Возможно, страна не найдена.`;
+        } else {
+          resultDiv.textContent = 'Произошла ошибка при поиске. Попробуйте позже.';
+        }
+      }
+    });
+  </script>
+</body>
+</html>
